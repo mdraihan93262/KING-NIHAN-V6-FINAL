@@ -16,7 +16,7 @@ jobs:
       - name: Unzip source archive
         run: |
           unzip -o KING_NIHAN_V6_FINAL_CHECKED_SOURCE.zip -d extracted_src
-          ls -la extracted_src
+          ls -la extracted_src/NIHAN_KING_Browser_Final
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -24,20 +24,15 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Setup Gradle
+        uses: gradle/gradle-build-action@v3
+
       - name: Build Debug APK
-        run: |
-          GRADLEW_PATH=$(find extracted_src -name gradlew -type f | head -n 1)
-          if [ -z "$GRADLEW_PATH" ]; then
-            echo "gradlew not found inside extracted_src"
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
-          cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug
+        working-directory: extracted_src/NIHAN_KING_Browser_Final
+        run: gradle assembleDebug --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: extracted_src/**/app/build/outputs/apk/debug/*.apk
+          path: extracted_src/NIHAN_KING_Browser_Final/app/build/outputs/apk/debug/*.apk
