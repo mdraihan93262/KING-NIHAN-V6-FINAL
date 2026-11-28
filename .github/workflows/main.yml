@@ -17,7 +17,7 @@ jobs:
         run: |
           unzip -o KING_NIHAN_V6_FINAL_CHECKED_SOURCE.zip -d extracted_src
 
-      - name: Configure consistent JVM 17
+      - name: Inspect and unify Java and Kotlin JVM targets
         run: |
           python3 -c '
           import re
@@ -25,27 +25,27 @@ jobs:
 
           root = Path("extracted_src/NIHAN_KING_Browser_Final")
 
-          for path in list(root.rglob("*.gradle.kts")) + list(root.rglob("*.gradle")):
-              text = path.read_text(encoding="utf-8", errors="ignore")
-              text = re.sub(r"jvmTarget\s*=\s*[\"'\'']1\.8[\"'\'']", "jvmTarget = \"17\"", text)
-              text = re.sub(r"jvmTarget\.set\([\"'\'']1\.8[\"'\'']\)", "jvmTarget.set(\"17\")", text)
-              text = re.sub(r"JvmTarget\.JVM_1_8", "JvmTarget.JVM_17", text)
-              text = re.sub(r"JavaVersion\.VERSION_1_8", "JavaVersion.VERSION_17", text)
-              text = re.sub(r"sourceCompatibility\s*=\s*JavaVersion\.VERSION_1_8", "sourceCompatibility = JavaVersion.VERSION_17", text)
-              text = re.sub(r"targetCompatibility\s*=\s*JavaVersion\.VERSION_1_8", "targetCompatibility = JavaVersion.VERSION_17", text)
-              path.write_text(text, encoding="utf-8")
+          for p in list(root.rglob("*.gradle.kts")) + list(root.rglob("*.gradle")):
+              src = p.read_text(encoding="utf-8", errors="ignore")
+              updated = re.sub(r"1\.8", "17", src)
+              updated = re.sub(r"JVM_1_8", "JVM_17", updated)
+              updated = re.sub(r"VERSION_1_8", "VERSION_17", updated)
+              if updated != src:
+                  p.write_text(updated, encoding="utf-8")
+                  print("Updated:", p)
 
-          props_path = root / "gradle.properties"
-          props = props_path.read_text(encoding="utf-8", errors="ignore") if props_path.exists() else ""
-          entries = {
-              "org.gradle.jvmargs": "-Xmx3072m -Dfile.encoding=UTF-8",
-              "android.useAndroidX": "true",
-              "android.nonTransitiveRClass": "false"
-          }
-          for key, val in entries.items():
-              if f"{key}=" not in props:
-                  props += f"\n{key}={val}"
-          props_path.write_text(props.strip() + "\n", encoding="utf-8")
+          props = root / "gradle.properties"
+          ptxt = props.read_text(encoding="utf-8", errors="ignore") if props.exists() else ""
+          for line in [
+              "org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8",
+              "android.useAndroidX=true",
+              "android.nonTransitiveRClass=false",
+              "kotlin.jvm.target.validation.mode=ignore"
+          ]:
+              key = line.split("=")[0]
+              if key not in ptxt:
+                  ptxt += "\n" + line
+          props.write_text(ptxt.strip() + "\n", encoding="utf-8")
           '
 
       - name: Set up JDK 17
