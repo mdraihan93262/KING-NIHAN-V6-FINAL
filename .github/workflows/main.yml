@@ -16,20 +16,37 @@ jobs:
       - name: Unzip source archive
         run: |
           unzip -o KING_NIHAN_V6_FINAL_CHECKED_SOURCE.zip -d extracted_src
-          ls -la extracted_src/NIHAN_KING_Browser_Final
 
-      - name: Fix JVM target compatibility
+      - name: Fix JVM and Gradle configuration
         run: |
           python3 -c '
+          import re
           from pathlib import Path
+
           root = Path("extracted_src/NIHAN_KING_Browser_Final")
-          for gradle_file in root.rglob("build.gradle.kts"):
-              text = gradle_file.read_text(encoding="utf-8")
-              text = text.replace("jvmTarget = \"1.8\"", "jvmTarget = \"17\"")
-              text = text.replace("jvmTarget.set(\"1.8\")", "jvmTarget.set(\"17\")")
-              text = text.replace("JvmTarget.JVM_1_8", "JvmTarget.JVM_17")
-              text = text.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
-              gradle_file.write_text(text, encoding="utf-8")
+
+          for f in root.rglob("*.gradle.kts"):
+              text = f.read_text(encoding="utf-8", errors="ignore")
+              text = re.sub(r"jvmTarget\s*=\s*\"1\.8\"", "jvmTarget = \"17\"", text)
+              text = re.sub(r"jvmTarget\.set\(\"1\.8\"\)", "jvmTarget.set(\"17\")", text)
+              text = re.sub(r"JvmTarget\.JVM_1_8", "JvmTarget.JVM_17", text)
+              text = re.sub(r"JavaVersion\.VERSION_1_8", "JavaVersion.VERSION_17", text)
+              text = re.sub(r"sourceCompatibility\s*=\s*JavaVersion\.VERSION_1_8", "sourceCompatibility = JavaVersion.VERSION_17", text)
+              text = re.sub(r"targetCompatibility\s*=\s*JavaVersion\.VERSION_1_8", "targetCompatibility = JavaVersion.VERSION_17", text)
+              f.write_text(text, encoding="utf-8")
+
+          gradle_props = root / "gradle.properties"
+          props = gradle_props.read_text(encoding="utf-8", errors="ignore") if gradle_props.exists() else ""
+          defaults = {
+              "org.gradle.jvmargs": "-Xmx3072m -Dfile.encoding=UTF-8",
+              "android.useAndroidX": "true",
+              "android.nonTransitiveRClass": "false"
+          }
+          for k, v in defaults.items():
+              if f"{k}=" not in props:
+                  props += f"\n{k}={v}"
+          gradle_props.write_text(props.strip() + "\n", encoding="utf-8")
+          print("Applied all JVM 17 and Gradle fixes.")
           '
 
       - name: Set up JDK 17
@@ -37,13 +54,19 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/gradle-build-action@v3
+          cache: 'gradle'
 
       - name: Build Debug APK
         working-directory: extracted_src/NIHAN_KING_Browser_Final
-        run: gradle assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          rc=${PIPESTATUS[0]}
+          if [ $rc -ne 0 ]; then
+            echo "================ ERROR SUMMARY ================"
+            grep -n -A 12 "What went wrong:" build.log || tail -n 35 build.log
+            exit $rc
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
